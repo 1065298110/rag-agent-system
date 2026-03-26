@@ -1,0 +1,751 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Multi-Strategy RAG</title>
+<style>
+/* ── Reset ── */
+*, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+body { font-family: -apple-system, "Inter", "PingFang SC", sans-serif;
+       background: #FAF9F6; color: #2C2C2A;
+       height: 100vh; overflow: hidden; display: flex; }
+
+/* ── Layout ── */
+#app  { display: flex; width: 100vw; height: 100vh; }
+
+/* ────────────────── SIDEBAR ────────────────── */
+#sidebar {
+  width: 220px; flex-shrink: 0;
+  background: #F1EFE8;
+  border-right: 1px solid #D3D1C7;
+  display: flex; flex-direction: column;
+  padding: 20px 14px 16px;
+  overflow-y: auto;
+}
+
+.sidebar-title {
+  font-size: 15px; font-weight: 500; color: #2C2C2A;
+  margin-bottom: 16px; letter-spacing: .01em;
+}
+
+/* ── 上传区 ── */
+#upload-zone {
+  border: 1.5px dashed #B4B2A9; border-radius: 10px;
+  padding: 14px 10px; text-align: center; cursor: pointer;
+  transition: border-color .15s, background .15s;
+  margin-bottom: 4px;
+}
+#upload-zone:hover { border-color: #888780; background: #EDE9DF; }
+#upload-zone.has-file { border-color: #1D9E75; border-style: solid; cursor: default; }
+.upload-icon { font-size: 20px; margin-bottom: 4px; color: #888780; }
+.upload-text { font-size: 12px; color: #888780; line-height: 1.5; }
+.upload-sub  { font-size: 11px; color: #B4B2A9; margin-top: 2px; }
+#file-status {
+  display: none; align-items: center; gap: 6px;
+  padding: 8px 10px; background: #EDFAF3; border: 1px solid #A3D9BB;
+  border-radius: 8px; margin-bottom: 4px;
+}
+#file-status.show { display: flex; }
+.status-dot { width: 7px; height: 7px; border-radius: 50%; background: #1D9E75; flex-shrink: 0; }
+.status-text { font-size: 11.5px; color: #2C2C2A; line-height: 1.4; }
+#file-input { display: none; }
+
+/* ── 分割线 ── */
+.divider { border: none; border-top: 1px solid #D3D1C7; margin: 14px 0; }
+
+/* ── 策略列表 ── */
+.section-label {
+  font-size: 10.5px; font-weight: 600; color: #888780;
+  letter-spacing: .08em; text-transform: uppercase;
+  margin-bottom: 8px;
+}
+.strategy-list { display: flex; flex-direction: column; gap: 2px; }
+.strategy-item {
+  display: flex; align-items: flex-start; gap: 9px;
+  padding: 8px 9px; border-radius: 8px; cursor: pointer;
+  transition: background .12s;
+}
+.strategy-item:hover   { background: #E6E2D9; }
+.strategy-item.active  { background: #FAF9F6; }
+.strategy-dot {
+  width: 7px; height: 7px; border-radius: 50%; flex-shrink: 0; margin-top: 5px;
+}
+.strategy-info { flex: 1; min-width: 0; }
+.strategy-name { font-size: 13px; font-weight: 600; color: #2C2C2A; line-height: 1.3; }
+.strategy-desc { font-size: 11px; color: #888780; margin-top: 1px; line-height: 1.3; }
+
+/* ── 清空按钮 ── */
+#clear-btn {
+  margin-top: auto; padding-top: 14px;
+  background: transparent; border: 1px solid #D3D1C7;
+  border-radius: 8px; padding: 8px 12px; cursor: pointer;
+  font-size: 12.5px; color: #888780; width: 100%;
+  transition: background .12s, color .12s;
+}
+#clear-btn:hover { background: #E6E2D9; color: #2C2C2A; }
+
+/* ────────────────── MAIN ────────────────── */
+#main {
+  flex: 1; display: flex; flex-direction: column;
+  min-width: 0; height: 100vh;
+}
+
+/* ── 顶栏 ── */
+#topbar {
+  display: flex; align-items: center; justify-content: space-between;
+  padding: 14px 24px; border-bottom: 1px solid #D3D1C7;
+  flex-shrink: 0;
+}
+.topbar-title { font-size: 15px; font-weight: 600; color: #2C2C2A; }
+#strategy-badge {
+  padding: 4px 14px; border-radius: 999px;
+  background: #FAEEDA; color: #633806;
+  font-size: 12px; font-weight: 600;
+  border: 1px solid #F0D4A0; white-space: nowrap;
+}
+
+/* ── 对话区 ── */
+#chat-area {
+  flex: 1; overflow-y: auto; padding: 20px 24px;
+  display: flex; flex-direction: column; gap: 6px;
+}
+#chat-area::-webkit-scrollbar { width: 5px; }
+#chat-area::-webkit-scrollbar-thumb { background: #D3D1C7; border-radius: 3px; }
+
+/* ── 气泡 ── */
+.msg-row { display: flex; align-items: flex-start; gap: 10px; }
+.msg-row.user { flex-direction: row-reverse; margin-top: 6px; }
+.msg-row.ai   { margin-top: 6px; }
+
+.avatar {
+  width: 32px; height: 32px; border-radius: 50%; flex-shrink: 0;
+  display: flex; align-items: center; justify-content: center;
+  font-size: 12px; font-weight: 700; margin-top: 2px;
+}
+.avatar.ai   { background: #FAEEDA; color: #633806; }
+.avatar.user { background: #D3D1C7; color: #2C2C2A; }
+
+.bubble {
+  max-width: 68%; padding: 10px 14px;
+  font-size: 14px; line-height: 1.65; word-break: break-word;
+}
+.bubble.ai {
+  background: #FFFFFF; color: #2C2C2A;
+  border: 1px solid #D3D1C7;
+  border-radius: 2px 12px 12px 12px;
+}
+.bubble.user {
+  background: #EF9F27; color: #412402;
+  border-radius: 12px 2px 12px 12px;
+}
+.bubble .cursor { opacity: .4; }
+
+/* ── 来源行（含策略badge） ── */
+.source-line {
+  display: flex; align-items: center; gap: 6px; flex-wrap: wrap;
+  font-size: 11px; color: #888780;
+  padding-left: 42px; margin-top: 2px; margin-bottom: 8px;
+}
+.msg-strategy-badge {
+  display: inline-block; padding: 1px 7px; border-radius: 999px;
+  font-size: 10.5px; font-weight: 600; white-space: nowrap;
+  border: 1px solid; opacity: .85;
+}
+
+/* ── 输入区 ── */
+#input-area {
+  padding: 14px 24px 18px;
+  border-top: 1px solid #D3D1C7;
+  flex-shrink: 0;
+}
+#input-row {
+  display: flex; align-items: center; gap: 10px;
+  background: #FFFFFF; border: 1px solid #D3D1C7;
+  border-radius: 12px; padding: 8px 8px 8px 14px;
+}
+#question-input {
+  flex: 1; border: none; outline: none; background: transparent;
+  font-size: 14px; color: #2C2C2A; resize: none;
+  font-family: inherit; line-height: 1.5; max-height: 120px;
+}
+#question-input::placeholder { color: #B4B2A9; }
+#question-input:disabled::placeholder { color: #D3D1C7; }
+#send-btn {
+  width: 34px; height: 34px; border-radius: 50%; border: none;
+  background: #EF9F27; color: #FFF; cursor: pointer;
+  display: flex; align-items: center; justify-content: center;
+  flex-shrink: 0; transition: background .12s; font-size: 15px;
+}
+#send-btn:hover   { background: #D88A1A; }
+#send-btn:disabled { background: #D3D1C7; cursor: not-allowed; }
+
+/* ── 上传加载动画 ── */
+.uploading { animation: pulse 1s infinite; }
+@keyframes pulse { 0%,100% { opacity:1; } 50% { opacity:.5; } }
+
+/* ── Agent 模式切换按钮 ── */
+#agent-toggle {
+  padding: 5px 14px; border-radius: 999px;
+  font-size: 12px; font-weight: 600; cursor: pointer;
+  border: 1.5px solid #D3D1C7;
+  background: transparent; color: #888780;
+  transition: all .15s; white-space: nowrap;
+}
+#agent-toggle:hover { border-color: #7F77DD; color: #7F77DD; background: #F3F2FB; }
+#agent-toggle.active {
+  background: #7F77DD; color: #fff;
+  border-color: #7F77DD;
+}
+
+/* ── Agent 工具使用行 ── */
+.agent-tools-line {
+  display: flex; align-items: center; gap: 6px; flex-wrap: wrap;
+  font-size: 11px; color: #888780;
+  padding-left: 42px; margin-top: 2px; margin-bottom: 8px;
+}
+.tool-badge {
+  display: inline-block; padding: 1px 7px; border-radius: 999px;
+  font-size: 10.5px; font-weight: 600;
+  background: #F3F2FB; color: #7F77DD;
+  border: 1px solid #C7C4F0;
+}
+</style>
+</head>
+<body>
+<div id="app">
+
+  <!-- ───── SIDEBAR ───── -->
+  <aside id="sidebar">
+    <div class="sidebar-title">Multi-Strategy RAG</div>
+
+    <!-- 上传区 -->
+    <div id="upload-zone" onclick="triggerUpload()">
+      <div class="upload-icon">↑</div>
+      <div class="upload-text">上传 PDF</div>
+      <div class="upload-sub">点击或拖拽文件</div>
+    </div>
+    <input type="file" id="file-input" accept=".pdf" onchange="handleFileChange(event)">
+    <div id="file-status">
+      <div class="status-dot"></div>
+      <div class="status-text" id="file-status-text"></div>
+    </div>
+
+    <hr class="divider">
+
+    <!-- 策略列表 -->
+    <div class="section-label">检索策略</div>
+    <div class="strategy-list" id="strategy-list"></div>
+
+    <hr class="divider" style="margin-top:auto">
+    <button id="clear-btn" onclick="clearChat()">清空对话</button>
+  </aside>
+
+  <!-- ───── MAIN ───── -->
+  <main id="main">
+    <div id="topbar">
+      <span class="topbar-title">文档问答</span>
+      <div style="display:flex;align-items:center;gap:10px">
+        <span id="strategy-badge">Hybrid · 向量+BM25+RRF</span>
+        <!-- Agent 模式开关：开启后走 /agent/query，支持工具调用和互联网搜索 -->
+        <button id="agent-toggle" onclick="toggleAgentMode()">Agent 模式</button>
+      </div>
+    </div>
+    <div id="chat-area"></div>
+    <div id="input-area">
+      <div id="input-row">
+        <textarea id="question-input" rows="1"
+          placeholder="请先上传 PDF 文档"
+          disabled
+          onkeydown="handleKey(event)"
+          oninput="autoResize(this)"></textarea>
+        <button id="send-btn" disabled onclick="sendMessage()">↑</button>
+      </div>
+    </div>
+  </main>
+
+</div>
+
+<script>
+// ─────────────────────────────────────────────
+// 策略数据
+// ─────────────────────────────────────────────
+// 把所有策略的元数据集中在一个数组里，而不是分散在多个 if/switch 里。
+// 好处：添加新策略只需在这里加一行，不需要改动多处代码（单一数据源原则）。
+const STRATEGIES = [
+  { key: "vector",       name: "Vector",       desc: "纯语义向量检索",  color: "#378ADD" },
+  { key: "bm25",         name: "BM25",         desc: "关键词频率匹配",  color: "#888780" },
+  { key: "hybrid",       name: "Hybrid",       desc: "向量+BM25+RRF",  color: "#EF9F27" },
+  { key: "reranker",     name: "Reranker",     desc: "混合+BGE精排",   color: "#1D9E75" },
+  { key: "hyde",         name: "HyDE",         desc: "假设文档嵌入",   color: "#7F77DD" },
+  { key: "hierarchical", name: "Hierarchical", desc: "摘要层+细粒度层", color: "#D85A30" },
+];
+
+// 应用状态变量：用简单变量代替复杂状态管理框架（够用就好）
+let currentStrategy = "hybrid";  // 当前选中的检索策略
+let isIndexReady    = false;      // 是否已上传并构建好索引（控制输入框是否可用）
+let isStreaming     = false;      // 是否正在进行流式生成（防止重复提交）
+let isAgentMode     = false;      // 是否开启 Agent 模式（走 /agent/query 而非 /query/stream）
+
+// ─────────────────────────────────────────────
+// 初始化策略列表
+// ─────────────────────────────────────────────
+function initStrategyList() {
+  const list = document.getElementById("strategy-list");
+  list.innerHTML = "";
+  // 动态生成策略列表 DOM，避免手写重复的 HTML
+  STRATEGIES.forEach(s => {
+    const item = document.createElement("div");
+    item.className = "strategy-item" + (s.key === currentStrategy ? " active" : "");
+    item.dataset.key = s.key;   // 把 key 存在 data-key 属性里，click 时用于识别
+    item.innerHTML = `
+      <div class="strategy-dot" style="background:${s.color}"></div>
+      <div class="strategy-info">
+        <div class="strategy-name">${s.name}</div>
+        <div class="strategy-desc">${s.desc}</div>
+      </div>`;
+    item.addEventListener("click", () => selectStrategy(s.key));
+    list.appendChild(item);
+  });
+}
+
+function selectStrategy(key) {
+  // ── 策略切换的设计决策 ──
+  // 切换策略时不清空对话记录，方便用户对比不同策略对同一问题的回答质量。
+  // 每个策略的对话记忆在后端是独立的（memories dict），所以切换后继续追问
+  // 会使用新策略自己的对话历史，不会串话。
+  if (key === currentStrategy || isStreaming) return;  // 流式进行中禁止切换，防止状态混乱
+  currentStrategy = key;
+
+  // 更新侧边栏高亮：遍历所有策略项，只给匹配的加 active 类
+  document.querySelectorAll(".strategy-item").forEach(el => {
+    el.classList.toggle("active", el.dataset.key === key);
+  });
+
+  // 更新顶栏 badge（不清空对话，保留历史方便对比）
+  const s = STRATEGIES.find(x => x.key === key);
+  document.getElementById("strategy-badge").textContent = `${s.name} · ${s.desc}`;
+}
+
+// ─────────────────────────────────────────────
+// 文件上传
+// ─────────────────────────────────────────────
+function triggerUpload() {
+  if (isIndexReady) return;   // 已上传后不触发（防止重复上传）
+  document.getElementById("file-input").click();   // 模拟点击隐藏的 <input type="file">
+}
+
+// 支持拖拽上传：监听拖放事件，dragover 要 preventDefault 才能接受 drop
+const zone = document.getElementById("upload-zone");
+zone.addEventListener("dragover", e => { e.preventDefault(); zone.style.background = "#EDE9DF"; });
+zone.addEventListener("dragleave", () => { zone.style.background = ""; });
+zone.addEventListener("drop", e => {
+  e.preventDefault(); zone.style.background = "";
+  const file = e.dataTransfer.files[0];
+  if (file && file.type === "application/pdf") uploadFile(file);  // 只接受 PDF 文件
+});
+
+async function handleFileChange(event) {
+  const file = event.target.files[0];
+  if (file) uploadFile(file);
+}
+
+async function uploadFile(file) {
+  // 上传中状态：给用户视觉反馈，文字变成"上传中…"并有脉冲动画
+  zone.querySelector(".upload-text").textContent = "上传中…";
+  zone.querySelector(".upload-text").classList.add("uploading");
+  zone.querySelector(".upload-sub").textContent = file.name;
+
+  // FormData 是浏览器原生的表单数据对象，适合上传文件（multipart/form-data 格式）
+  const formData = new FormData();
+  formData.append("file", file);
+
+  try {
+    const res  = await fetch("/upload", { method: "POST", body: formData });
+    const data = await res.json();
+
+    if (!res.ok) throw new Error(data.detail || "上传失败");
+
+    // 上传成功：更新 UI 状态
+    isIndexReady = true;
+    zone.classList.add("has-file");               // 绿色边框样式
+    zone.querySelector(".upload-icon").textContent = "✓";
+    zone.querySelector(".upload-text").textContent = data.filename;
+    zone.querySelector(".upload-text").classList.remove("uploading");
+    zone.querySelector(".upload-sub").textContent = `${data.pages} 页 · ${data.chunks} 个块`;
+
+    // 文件状态栏（上传区下方的绿色信息条）
+    const statusEl = document.getElementById("file-status");
+    statusEl.classList.add("show");
+    document.getElementById("file-status-text").innerHTML =
+      `已加载 <strong>${data.filename}</strong><br>${data.pages} 页，${data.chunks} 个块`;
+
+    // 解锁输入框（上传成功前禁用，防止用户在索引未就绪时提问）
+    setInputEnabled(true);
+
+    // AI 欢迎消息（无来源页码，strategy 传 null 则不显示来源行）
+    appendAiBubble(
+      `你好，我已加载 <strong>${data.filename}</strong>（${data.pages} 页，${data.chunks} 个块）。请开始提问。`,
+      [], null
+    );
+  } catch (err) {
+    zone.querySelector(".upload-text").textContent = "上传失败：" + err.message;
+    zone.querySelector(".upload-text").classList.remove("uploading");
+  }
+}
+
+// ─────────────────────────────────────────────
+// 输入框控制
+// ─────────────────────────────────────────────
+function setInputEnabled(enabled) {
+  const input = document.getElementById("question-input");
+  const btn   = document.getElementById("send-btn");
+  input.disabled = !enabled;
+  btn.disabled   = !enabled;
+  input.placeholder = enabled ? "输入问题，按 Enter 发送..." : "请先上传 PDF 文档";
+}
+
+function autoResize(el) {
+  // textarea 自动高度：先重置 height 到 auto，再设置为 scrollHeight（内容实际高度）
+  // max-height: 120px（CSS 限制）防止无限增长，超过后出现滚动条
+  el.style.height = "auto";
+  el.style.height = Math.min(el.scrollHeight, 120) + "px";
+}
+
+function handleKey(e) {
+  // Enter 发送，Shift+Enter 换行（符合用户习惯，类似微信/Slack）
+  if (e.key === "Enter" && !e.shiftKey) {
+    e.preventDefault();   // 阻止 textarea 的默认换行行为
+    sendMessage();
+  }
+}
+
+// ─────────────────────────────────────────────
+// Agent 模式切换
+// ─────────────────────────────────────────────
+function toggleAgentMode() {
+  if (isStreaming) return;  // 生成进行中禁止切换
+  isAgentMode = !isAgentMode;
+  const btn = document.getElementById("agent-toggle");
+  btn.classList.toggle("active", isAgentMode);
+
+  // Agent 模式开启时隐藏策略 badge（Agent 自主选择工具，不需要显式指定策略）
+  document.getElementById("strategy-badge").style.opacity = isAgentMode ? "0.35" : "1";
+}
+
+// ─────────────────────────────────────────────
+// 发送消息（流式 RAG 或 Agent）
+// ─────────────────────────────────────────────
+async function sendMessage() {
+  const input = document.getElementById("question-input");
+  const question = input.value.trim();
+  // 三重保护：空问题/索引未就绪/正在流式生成时都不发送
+  if (!question || !isIndexReady || isStreaming) return;
+
+  input.value = "";
+  input.style.height = "auto";   // 重置 textarea 高度
+  isStreaming = true;
+  setInputEnabled(false);   // 生成期间禁用输入，防止并发请求
+
+  // 用户气泡
+  appendUserBubble(question);
+
+  // Agent 模式走非流式 JSON 接口，普通模式走流式接口
+  if (isAgentMode) {
+    await sendAgentMessage(question);
+    return;
+  }
+
+  // AI 气泡占位（显示"思考中…"，等待流式数据到来后替换）
+  const { bubbleEl, rowEl } = appendAiBubbleStreaming("思考中…");
+
+  try {
+    const res = await fetch("/query/stream", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ question, strategy: currentStrategy, top_k: 5 }),
+    });
+
+    if (!res.ok) {
+      const err = await res.json();
+      bubbleEl.innerHTML = "请求失败：" + (err.detail || res.statusText);
+      return;
+    }
+
+    // ── ReadableStream 流式读取模式 ──
+    // fetch 的 res.body 是一个 ReadableStream（Web Streams API）。
+    // getReader() 获取一个 ReadableStreamDefaultReader，
+    // 每次调用 reader.read() 会异步等待下一个数据块（chunk）到来。
+    // 这和 Node.js 的 stream 事件模型不同，这里是 pull 模式：
+    // 我们主动调用 read() 来拉取数据，而不是监听 'data' 事件被推送。
+    const reader  = res.body.getReader();
+    // TextDecoder 把 Uint8Array（二进制字节流）解码为 UTF-8 字符串
+    // stream: true 参数告诉 decoder 这是分块数据，不要在块边界处报错
+    // （UTF-8 的多字节字符可能跨两个 chunk 被截断）
+    const decoder = new TextDecoder();
+    let   fullText = "";   // 累积全文，用于检测跨 chunk 的 |||SOURCES:|| 标记
+    let   sources  = [];
+    bubbleEl.textContent = "";   // 清除"思考中"占位文字
+
+    // ── 流式读取循环 ──
+    // 每次迭代处理一个"块"（chunk），块的大小不固定，
+    // 可能是一个字符，也可能是几十个字符（取决于网络和服务器推送频率）
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;   // 流结束（服务器关闭连接）
+
+      const chunk = decoder.decode(value, { stream: true });
+
+      // ── 为什么要在 fullText 里检测标记而不是在 chunk 里？ ──
+      // |||SOURCES:3,15,22||| 这个标记可能被分割在两个相邻的 chunk 里：
+      // 例如第一个 chunk 包含 "|||SOURCES:3,1"，第二个 chunk 包含 "5,22|||"。
+      // 只检查当前 chunk 会漏掉这种跨块的情况。
+      // 累积到 fullText 后再检测，保证标记完整性。
+      fullText += chunk;
+      const markerMatch = fullText.match(/\|\|\|SOURCES:([\d,]*)\|\|\|/);
+      if (markerMatch) {
+        // 检测到来源标记，说明流已经结束
+        const raw = markerMatch[1];
+        // 把逗号分隔的页码字符串转换为数字数组（空串时得到空数组）
+        sources   = raw ? raw.split(",").map(Number) : [];
+        // 从全文中移除标记，只显示正文部分
+        // trimEnd() 去掉标记前可能有的尾部空白
+        const displayText = fullText.replace(/\|\|\|SOURCES:[\d,]*\|\|\|/, "").trimEnd();
+        bubbleEl.innerHTML = escapeHtml(displayText).replace(/\n/g, "<br>");
+        break;   // 收到标记后退出循环，不再读取（通常后面也没有数据了）
+      } else {
+        // 还没收到标记，继续流式显示（打字机效果）
+        // 末尾加一个闪烁光标 ▌，视觉上表示正在生成
+        bubbleEl.innerHTML =
+          escapeHtml(fullText).replace(/\n/g, "<br>") +
+          '<span class="cursor">▌</span>';
+      }
+
+      scrollToBottom();   // 每收到新内容就滚动到底部，保持最新内容可见
+    }
+
+    // 渲染来源行（含策略 badge），插在 AI 气泡下方
+    renderSourceLine(rowEl, currentStrategy, sources);
+
+  } catch (err) {
+    bubbleEl.textContent = "网络错误：" + err.message;
+  } finally {
+    // 无论成功/失败/异常，都要恢复 UI 到可交互状态
+    isStreaming = false;
+    setInputEnabled(true);
+    document.getElementById("question-input").focus();
+    scrollToBottom();
+  }
+}
+
+// ─────────────────────────────────────────────
+// Agent 模式发送（非流式，等待 JSON 响应）
+// ─────────────────────────────────────────────
+async function sendAgentMessage(question) {
+  // Agent 需要多次工具调用，响应比普通 RAG 慢，用"思考中"占位
+  const { bubbleEl, rowEl } = appendAiBubbleStreaming("Agent 思考中，可能需要 10-30 秒…");
+  try {
+    const res = await fetch("/agent/query", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ question }),
+    });
+
+    if (!res.ok) {
+      const err = await res.json();
+      bubbleEl.innerHTML = "请求失败：" + (err.detail || res.statusText);
+      return;
+    }
+
+    const data = await res.json();
+    // data: { answer, tools_used, thought_process }
+
+    // 渲染回答正文
+    bubbleEl.innerHTML = escapeHtml(data.answer || "（无回答）").replace(/\n/g, "<br>");
+
+    // 渲染工具使用行（替代普通模式的策略+来源行）
+    renderAgentSourceLine(rowEl, data.tools_used || [], data.thought_process || "");
+
+  } catch (err) {
+    bubbleEl.textContent = "网络错误：" + err.message;
+  } finally {
+    isStreaming = false;
+    setInputEnabled(true);
+    document.getElementById("question-input").focus();
+    scrollToBottom();
+  }
+}
+
+// ─────────────────────────────────────────────
+// 气泡渲染
+// ─────────────────────────────────────────────
+function appendUserBubble(text) {
+  const row = document.createElement("div");
+  row.className = "msg-row user";
+  row.innerHTML = `
+    <div class="avatar user">U</div>
+    <div class="bubble user">${escapeHtml(text).replace(/\n/g, "<br>")}</div>`;
+  document.getElementById("chat-area").appendChild(row);
+  scrollToBottom();
+}
+
+// 渲染策略badge + 来源行，插在 afterEl 后面
+function renderSourceLine(afterEl, strategyKey, sources) {
+  if (!strategyKey) return;   // 欢迎消息等无需来源行（strategyKey 传 null）
+  const s = STRATEGIES.find(x => x.key === strategyKey);
+  const line = document.createElement("div");
+  line.className = "source-line";
+
+  // 策略 badge：用各策略自己的颜色，让用户一眼看出这条回答是哪个策略产生的
+  const badge = document.createElement("span");
+  badge.className = "msg-strategy-badge";
+  badge.textContent = s.name;
+  badge.style.color       = s.color;
+  badge.style.borderColor = s.color + "55";   // "55" 是十六进制 alpha 值约 33% 透明度
+  badge.style.background  = s.color + "15";   // "15" 约 8% 透明度（极淡背景色）
+  line.appendChild(badge);
+
+  // 来源页码文本节点（用 createTextNode 而不是 innerHTML，防止页码被 XSS 注入）
+  if (sources && sources.length > 0) {
+    const pages = document.createTextNode(
+      "来源：" + sources.map(p => `第${p}页`).join(" · ")
+    );
+    line.appendChild(pages);
+  }
+
+  // after() 把 line 插入到 afterEl 的下一个兄弟位置（DOM 相对定位）
+  afterEl.after(line);
+}
+
+// Agent 模式专用来源行：显示工具 badge，鼠标悬停展示推理过程
+function renderAgentSourceLine(afterEl, toolsUsed, thoughtProcess) {
+  const line = document.createElement("div");
+  line.className = "agent-tools-line";
+
+  // "Agent" 标识 badge
+  const agentBadge = document.createElement("span");
+  agentBadge.className = "msg-strategy-badge";
+  agentBadge.textContent = "Agent";
+  agentBadge.style.color       = "#7F77DD";
+  agentBadge.style.borderColor = "#C7C4F0";
+  agentBadge.style.background  = "#F3F2FB";
+  line.appendChild(agentBadge);
+
+  // 每个调用过的工具各一个 badge
+  const TOOL_LABELS = {
+    rag_search:  "rag_search",
+    web_search:  "web_search",
+    calculator:  "calculator",
+  };
+  if (toolsUsed && toolsUsed.length > 0) {
+    const prefix = document.createTextNode("使用工具：");
+    line.appendChild(prefix);
+    toolsUsed.forEach((t, i) => {
+      if (i > 0) line.appendChild(document.createTextNode(" · "));
+      const tb = document.createElement("span");
+      tb.className = "tool-badge";
+      tb.textContent = TOOL_LABELS[t] || t;
+      line.appendChild(tb);
+    });
+  } else {
+    line.appendChild(document.createTextNode("无工具调用"));
+  }
+
+  // 推理过程折叠展示（点击 Agent badge 切换）
+  if (thoughtProcess) {
+    const detail = document.createElement("details");
+    detail.style.cssText = "margin-top:4px;padding-left:42px;font-size:11px;color:#888780;width:100%";
+    const summary = document.createElement("summary");
+    summary.textContent = "查看推理过程";
+    summary.style.cssText = "cursor:pointer;color:#7F77DD;font-size:11px";
+    const pre = document.createElement("pre");
+    pre.textContent = thoughtProcess;
+    pre.style.cssText = "margin-top:6px;white-space:pre-wrap;line-height:1.5;font-size:11px;color:#555;background:#F8F7FF;padding:8px;border-radius:6px";
+    detail.appendChild(summary);
+    detail.appendChild(pre);
+    // 把 detail 追加在 line 后面（同一个父节点）
+    afterEl.after(line);
+    line.after(detail);
+    return;
+  }
+
+  afterEl.after(line);
+}
+
+function appendAiBubble(htmlContent, sources, strategyKey) {
+  const row = document.createElement("div");
+  row.className = "msg-row ai";
+  row.innerHTML = `
+    <div class="avatar ai">R</div>
+    <div class="bubble ai">${htmlContent}</div>`;
+  document.getElementById("chat-area").appendChild(row);
+  // 欢迎消息传 null 作为 strategyKey，renderSourceLine 会直接返回不渲染来源行
+  renderSourceLine(row, strategyKey || currentStrategy, sources || []);
+  scrollToBottom();
+  return row;
+}
+
+// 流式消息气泡：先创建空气泡，返回 bubbleEl 引用供后续实时更新
+function appendAiBubbleStreaming(placeholder) {
+  const row = document.createElement("div");
+  row.className = "msg-row ai";
+  const bubbleEl = document.createElement("div");
+  bubbleEl.className = "bubble ai";
+  bubbleEl.textContent = placeholder;   // "思考中…" 占位
+  // Object.assign 是给新建的 div 快速批量设置属性的技巧（避免多行赋值）
+  row.appendChild(Object.assign(document.createElement("div"), { className: "avatar ai", textContent: "R" }));
+  row.appendChild(bubbleEl);
+  document.getElementById("chat-area").appendChild(row);
+  scrollToBottom();
+  // 返回 bubbleEl（用于实时更新内容）和 rowEl（用于在它后面插入来源行）
+  return { bubbleEl, rowEl: row };
+}
+
+// ─────────────────────────────────────────────
+// 清空对话
+// ─────────────────────────────────────────────
+function clearChatDOM() {
+  document.getElementById("chat-area").innerHTML = "";
+}
+
+async function clearChat() {
+  if (isStreaming) return;   // 流式进行中不允许清空（防止状态不一致）
+  clearChatDOM();
+  // 调用后端 /reset 接口清除所有策略的对话记忆
+  // 不带 strategy 参数 → 重置所有 memory（见 server.py 的 reset 路由）
+  await fetch("/reset", { method: "POST" });
+}
+
+// ─────────────────────────────────────────────
+// 工具
+// ─────────────────────────────────────────────
+function escapeHtml(text) {
+  // ── 为什么必须做 HTML 转义？ ──
+  // 如果直接把用户输入或 LLM 返回的文本赋值给 innerHTML，
+  // 其中的 <script>、<img onerror=...> 等标签会被浏览器执行（XSS 攻击）。
+  // 先转义特殊字符，再通过 innerHTML 渲染，文本内容就只是文本，不会被解析为 HTML 标签。
+  return text
+    .replace(/&/g, "&amp;")   // & 必须最先替换，否则后面替换出来的 &lt; 会被二次转义
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;");
+}
+
+function scrollToBottom() {
+  const area = document.getElementById("chat-area");
+  // scrollHeight 是内容总高度（包含不可见部分），赋给 scrollTop 即滚动到最底部
+  area.scrollTop = area.scrollHeight;
+}
+
+// ─────────────────────────────────────────────
+// 初始化
+// ─────────────────────────────────────────────
+// 页面加载时立即执行初始化（不需要等 DOMContentLoaded，因为 script 在 body 末尾）
+initStrategyList();
+
+// 初始 badge：根据默认策略设置顶栏显示文字
+const initS = STRATEGIES.find(x => x.key === currentStrategy);
+document.getElementById("strategy-badge").textContent = `${initS.name} · ${initS.desc}`;
+</script>
+</body>
+</html>

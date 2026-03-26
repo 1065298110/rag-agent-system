@@ -1,0 +1,22 @@
+[
+  {
+    "question": "What are the key safety features introduced in Llama 2?",
+    "answer": "Llama 2 introduces several safety features including red-teaming, reinforcement learning from human feedback (RLHF), and safety-specific fine-tuning called RLHF-V. The model uses safety reward models and iterative fine-tuning to reduce harmful outputs."
+  },
+  {
+    "question": "What is the context window length of Llama 2?",
+    "answer": "Llama 2 models have a context window of 4096 tokens, which is double the context length of the original Llama 1 models."
+  },
+  {
+    "question": "How does Llama 2-Chat compare to ChatGPT in human evaluations?",
+    "answer": "In human evaluations, Llama 2-Chat 70B model is competitive with ChatGPT, showing comparable performance on helpfulness while demonstrating better safety performance than ChatGPT in many scenarios."
+  },
+  {
+    "question": "What training data was used for Llama 2?",
+    "answer": "Llama 2 was pretrained on 2 trillion tokens of data from publicly available sources. The fine-tuned versions (Llama 2-Chat) were additionally trained on over 1 million human annotations."
+  },
+  {
+    "question": "What model sizes are available for Llama 2?",
+    "answer": "Llama 2 is released in three model sizes: 7 billion, 13 billion, and 70 billion parameters. The Llama 2-Chat variants are also available in these same three sizes."
+  }
+]
